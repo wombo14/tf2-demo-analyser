@@ -4,8 +4,8 @@ DEMO ANALYSIS WITH 3D PLAYER - CHANGES
 This is a modified version of Demo Analysis by Fidoo001 and
 contributors (https://github.com/Fidoo001/tf2-demo-analyser), which is
 licensed under the GNU GPL version 3. This file lists everything this
-version changes compared with the original at commit 1329245
-(25 November 2026).
+version changes compared with the original at commit e0d440e
+(3 December 2026).
 
 In short: it adds a built-in 3D demo player, so you can watch any
 detection without opening TF2. No detection check was added, removed or
@@ -109,6 +109,16 @@ Main window
 
 HISTORY (newest first)
 ----------------------
+
+4 December 2026
+  - Updated to Fidoo001's latest code (commit e0d440e): lossless demo
+    compression (.dem.tfd), with "Compress demos" and "Decompress
+    demos" for whole folders; automatic RCON setup for live scanning,
+    which writes autoexec.cfg and adds -usercon to TF2's launch
+    options; a limit on how many threads scans use; retrained ML models
+    and tuned nospread and silent aim checks. The demo name row keeps
+    the integrity check and recording date, and an archive's name and
+    "Switch demo..." now sit on their own row below it.
 
 25 November 2026, later
   - 3D player: doors built into the map (func_door, sliding and
