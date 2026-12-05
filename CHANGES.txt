@@ -110,6 +110,17 @@ Main window
 HISTORY (newest first)
 ----------------------
 
+5 December 2026
+  - Linux version: each release now also has
+    Demo-Analysis-linux-x86_64.tar.gz with the program and the command
+    line version, and "Update available" works on Linux too.
+  - On Linux the TF2 folder is found for native, Flatpak and Snap
+    Steam, including extra Steam library folders, and the 3D player
+    finds maps the same way (also in tf/download/maps).
+  - Live scanning on Linux knows which Steam account is recording the
+    demo, and "Copy" puts the demo file itself on the clipboard (needs
+    wl-copy, xclip or xsel).
+
 4 December 2026
   - Updated to Fidoo001's latest code (commit e0d440e): lossless demo
     compression (.dem.tfd), with "Compress demos" and "Decompress

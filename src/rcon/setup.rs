@@ -406,15 +406,7 @@ pub fn find_steam_dir() -> Option<PathBuf> {
         candidates.push(PathBuf::from(r"C:\Program Files\Steam"));
     }
     #[cfg(not(windows))]
-    {
-        if let Ok(home) = std::env::var("HOME") {
-            let home_p = Path::new(&home);
-            candidates.push(home_p.join(".local/share/Steam"));
-            candidates.push(home_p.join(".steam/steam"));
-            candidates.push(home_p.join(".steam/root"));
-            candidates.push(home_p.join("Library/Application Support/Steam"));
-        }
-    }
+    candidates.extend(crate::util::helpers::steam_install_candidates());
     candidates
         .into_iter()
         .find(|dir| dir.join("userdata").is_dir())

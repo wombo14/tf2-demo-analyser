@@ -738,11 +738,59 @@ pub fn get_steam_install_path() -> Option<std::path::PathBuf> {
     None
 }
 
+/// Steam install folders a Linux / macOS user may have, most common first: the native
+/// package (`~/.local/share/Steam`, also reached through the `~/.steam` symlinks), the
+/// Flatpak and Snap packages, and macOS.
+#[cfg(not(windows))]
+pub fn steam_install_candidates() -> Vec<std::path::PathBuf> {
+    let Some(home) = std::env::var_os("HOME").map(std::path::PathBuf::from) else {
+        return Vec::new();
+    };
+    let mut candidates = Vec::new();
+    if let Some(data) = std::env::var_os("XDG_DATA_HOME").filter(|d| !d.is_empty()) {
+        candidates.push(std::path::PathBuf::from(data).join("Steam"));
+    }
+    candidates.extend([
+        home.join(".local/share/Steam"),
+        home.join(".steam/steam"),
+        home.join(".steam/root"),
+        home.join(".steam/debian-installation"),
+        home.join(".var/app/com.valvesoftware.Steam/.local/share/Steam"),
+        home.join(".var/app/com.valvesoftware.Steam/.steam/steam"),
+        home.join("snap/steam/common/.local/share/Steam"),
+        home.join("Library/Application Support/Steam"),
+    ]);
+    candidates
+}
+
 #[cfg(not(windows))]
 pub fn get_steam_install_path() -> Option<std::path::PathBuf> {
-    std::env::var("HOME")
-        .map(|home| std::path::Path::new(&home).join(".local").join("share").join("Steam"))
-        .ok()
+    let candidates = steam_install_candidates();
+    candidates
+        .iter()
+        .find(|dir| dir.join("steamapps").is_dir())
+        .or_else(|| candidates.first())
+        .map(|dir| dir.canonicalize().unwrap_or_else(|_| dir.clone()))
+}
+
+/// Library folders listed in a Steam install's `steamapps/libraryfolders.vdf`.
+pub fn steam_library_folders(steam_path: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let vdf_path = steam_path.join("steamapps").join("libraryfolders.vdf");
+    let Ok(vdf) = std::fs::read_to_string(&vdf_path) else {
+        return Vec::new();
+    };
+    parse_library_folders(&vdf)
+}
+
+/// The `"path"` values of a `libraryfolders.vdf`, with VDF's doubled backslashes undone.
+fn parse_library_folders(vdf: &str) -> Vec<std::path::PathBuf> {
+    vdf.lines()
+        .filter_map(|line| {
+            let rest = line.trim().strip_prefix("\"path\"")?;
+            let value = rest.trim().strip_prefix('"')?.strip_suffix('"')?;
+            Some(std::path::PathBuf::from(value.replace(r"\\", r"\")))
+        })
+        .collect()
 }
 
 fn resolve_tf2_demos_dir(tf_dir: std::path::PathBuf) -> std::path::PathBuf {
@@ -895,20 +943,22 @@ pub fn find_default_tf2_dir_traced(trace: &mut dyn FnMut(String)) -> Option<std:
         }
     }
 
-    // 3. Linux / Unix checks
+    // 3. Linux / Unix checks: every known Steam install (native, Flatpak, Snap), then the
+    // extra library folders each one lists in libraryfolders.vdf.
     #[cfg(not(windows))]
     {
-        if let Ok(home) = std::env::var("HOME") {
-            let home_p = std::path::Path::new(&home);
-            let candidates = [
-                home_p.join(".local/share/Steam/steamapps/common/Team Fortress 2/tf"),
-                home_p.join(".steam/steam/steamapps/common/Team Fortress 2/tf"),
-                home_p.join(".steam/root/steamapps/common/Team Fortress 2/tf"),
-                home_p.join("Library/Application Support/Steam/steamapps/common/Team Fortress 2/tf"),
-            ];
-            for c in candidates {
-                if check("Steam folder", &c, trace) {
-                    return Some(resolve_tf2_demos_dir(c));
+        let steam_dirs = steam_install_candidates();
+        for steam in &steam_dirs {
+            let tf2 = steam.join("steamapps/common/Team Fortress 2/tf");
+            if check("Steam folder", &tf2, trace) {
+                return Some(resolve_tf2_demos_dir(tf2));
+            }
+        }
+        for steam in &steam_dirs {
+            for lib in steam_library_folders(steam) {
+                let tf2 = lib.join("steamapps/common/Team Fortress 2/tf");
+                if check("Steam library", &tf2, trace) {
+                    return Some(resolve_tf2_demos_dir(tf2));
                 }
             }
         }
@@ -2003,6 +2053,15 @@ pub fn generate_replay_dmx_and_takes_with_detections(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn library_folders_from_vdf() {
+        let vdf = "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"/home/user/.local/share/Steam\"\n\t}\n\t\"1\"\n\t{\n\t\t\"path\"\t\t\"D:\\\\SteamLibrary\"\n\t}\n}\n";
+        assert_eq!(
+            parse_library_folders(vdf),
+            vec![PathBuf::from("/home/user/.local/share/Steam"), PathBuf::from(r"D:\SteamLibrary")]
+        );
+    }
 
     #[test]
     fn test_simtime_reconstruction_roundtrip() {

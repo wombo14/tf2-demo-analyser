@@ -19,14 +19,31 @@ on:
       - "cosmetics.json"
       - "GUIDE.md"
       - "CHANGES.txt"
+  # Pull requests run the same Windows and Linux builds and tests, but publish nothing.
+  pull_request:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "vendor/**"
+      - "assets/**"
+      - "packaging/**"
+      - "docs/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "build.rs"
+      - "algo_costs.json"
+      - "cosmetics.json"
+      - "GUIDE.md"
+      - "CHANGES.txt"
+      - ".github/workflows/release.yml"
   workflow_dispatch:
 
 permissions:
   contents: write
 
 concurrency:
-  group: release
-  cancel-in-progress: false
+  group: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || 'release' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CARGO_TERM_COLOR: never
@@ -34,7 +51,62 @@ env:
   RUSTFLAGS: -C target-feature=+crt-static
 
 jobs:
+  linux:
+    # The oldest supported runner, so the program runs on distros with an older glibc too.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    env:
+      # A static glibc can't load the system's OpenGL / X11 / Wayland libraries, so no crt-static here.
+      RUSTFLAGS: ""
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Linux packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends pkg-config libasound2-dev
+
+      - name: Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Tests
+        run: |
+          cargo test --release --bin cli
+          cargo test --release --lib --bin gui --features gui,rcon,tf2bd,parallel
+
+      - name: Build
+        env:
+          DEMO_ANALYSIS_BUILD: ${{ github.run_number }}
+        run: |
+          cargo build --release --bin cli
+          cargo build --release --bin gui --features gui,rcon,tf2bd,parallel
+
+      - name: Package
+        run: |
+          top="Demo Analysis"
+          mkdir -p "pkg/$top/docs"
+          install -m 755 target/release/gui "pkg/$top/demo-analysis"
+          install -m 755 target/release/cli "pkg/$top/demo-analysis-cli"
+          cp packaging/README-linux.txt "pkg/$top/README.txt"
+          cp LICENSE.md CHANGES.txt GUIDE.md "pkg/$top/"
+          cp -r docs/images "pkg/$top/docs/images"
+          tar -C pkg -czf Demo-Analysis-linux-x86_64.tar.gz "$top"
+          cp target/release/gui Demo-Analysis-linux
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-build
+          path: |
+            Demo-Analysis-linux-x86_64.tar.gz
+            Demo-Analysis-linux
+          retention-days: 1
+
   release:
+    needs: linux
     runs-on: windows-latest
     timeout-minutes: 90
     steps:
@@ -59,15 +131,20 @@ jobs:
           cargo build --release --bin cli
           cargo build --release --bin gui --features gui,rcon,tf2bd,parallel
 
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-build
+
       - name: Package
         shell: bash
         run: |
           python packaging/make_zip.py . target/release packaging/README.txt Demo-Analysis-with-3D-Player.zip
           cp target/release/gui.exe Demo-Analysis.exe
-          sha256sum Demo-Analysis.exe Demo-Analysis-with-3D-Player.zip > SHA256SUMS.txt
+          sha256sum Demo-Analysis.exe Demo-Analysis-with-3D-Player.zip Demo-Analysis-linux Demo-Analysis-linux-x86_64.tar.gz > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
       - name: Release
+        if: github.event_name != 'pull_request'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -84,9 +161,12 @@ jobs:
 
           Needs Windows 10 or 11 and TF2 installed through Steam. The program isn't signed, so Windows may say it \"protected your PC\": click More info, then Run anyway. \`GUIDE.md\` in the zip explains everything; \`CHANGES.txt\` lists every change.
 
+          **Linux:** Demo-Analysis-linux-x86_64.tar.gz, extract it anywhere and run \`./demo-analysis\` (the CLI is \`./demo-analysis-cli\`). Its README.txt lists what to install.
+
           SHA256SUMS.txt has the checksum of each file."
           gh release create "build-${build}" \
-            Demo-Analysis-with-3D-Player.zip Demo-Analysis.exe SHA256SUMS.txt \
+            Demo-Analysis-with-3D-Player.zip Demo-Analysis.exe \
+            Demo-Analysis-linux-x86_64.tar.gz Demo-Analysis-linux SHA256SUMS.txt \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "Demo Analysis with 3D Player, build ${build}" \
