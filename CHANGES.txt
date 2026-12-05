@@ -110,6 +110,15 @@ Main window
 HISTORY (newest first)
 ----------------------
 
+6 December 2026
+  - The 3D player uses the TF2 folder set in the settings (or
+    TF2_DIR) too. Before, it only found TF2 through Steam.
+  - Linux: when no file dialog can open (no desktop portal and no
+    zenity), a message says what to install, instead of "Open..."
+    doing nothing.
+  - Linux: runs in WSL on Windows 11. The window uses X11 there,
+    because WSLg's Wayland compositor closed it at startup.
+
 5 December 2026
   - Linux version: each release now also has
     Demo-Analysis-linux-x86_64.tar.gz with the program and the command

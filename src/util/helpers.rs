@@ -793,6 +793,35 @@ fn parse_library_folders(vdf: &str) -> Vec<std::path::PathBuf> {
         .collect()
 }
 
+/// Whether a kernel release (`/proc/sys/kernel/osrelease`) is Windows Subsystem for Linux's:
+/// "6.6.87.2-microsoft-standard-WSL2", or "4.4.0-19041-Microsoft" on WSL 1.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn is_wsl_kernel(release: &str) -> bool {
+    release.to_ascii_lowercase().contains("microsoft")
+}
+
+/// Whether this program runs in Windows Subsystem for Linux.
+#[cfg(target_os = "linux")]
+pub fn running_under_wsl() -> bool {
+    std::env::var_os("WSL_DISTRO_NAME").is_some()
+        || std::fs::read_to_string("/proc/sys/kernel/osrelease").is_ok_and(|release| is_wsl_kernel(&release))
+}
+
+/// Under WSL, makes the window use X11 instead of Wayland by hiding `WAYLAND_DISPLAY`, and
+/// returns whether it did. WSLg's Wayland compositor (Weston 9) crashes as soon as the window
+/// sets its mouse cursor, which closes the program; WSLg's X11 server works. Call it first thing
+/// in `main`: changing the environment is only safe while no other thread runs.
+#[cfg(target_os = "linux")]
+pub fn prefer_x11_under_wsl() -> bool {
+    let switch = std::env::var_os("WAYLAND_DISPLAY").is_some()
+        && std::env::var_os("DISPLAY").is_some()
+        && running_under_wsl();
+    if switch {
+        std::env::remove_var("WAYLAND_DISPLAY");
+    }
+    switch
+}
+
 fn resolve_tf2_demos_dir(tf_dir: std::path::PathBuf) -> std::path::PathBuf {
     let demos_sub = tf_dir.join("demos");
     if demos_sub.is_dir() {
@@ -2061,6 +2090,14 @@ mod tests {
             parse_library_folders(vdf),
             vec![PathBuf::from("/home/user/.local/share/Steam"), PathBuf::from(r"D:\SteamLibrary")]
         );
+    }
+
+    #[test]
+    fn wsl_kernels_are_recognised() {
+        assert!(is_wsl_kernel("6.6.87.2-microsoft-standard-WSL2\n"));
+        assert!(is_wsl_kernel("4.4.0-19041-Microsoft"));
+        assert!(!is_wsl_kernel("6.8.0-49-generic"));
+        assert!(!is_wsl_kernel("6.12.10-arch1-1"));
     }
 
     #[test]
