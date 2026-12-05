@@ -68,14 +68,16 @@ pub fn find_map_file(map_name: &str) -> Option<PathBuf> {
         }
     }
 
-    // 4. Linux / Steam Deck paths
-    if let Ok(home) = env::var("HOME") {
-        let linux_paths = [
-            format!("{}/.steam/steam/steamapps/common/Team Fortress 2/tf/maps", home),
-            format!("{}/.local/share/Steam/steamapps/common/Team Fortress 2/tf/maps", home),
-        ];
-        for base in linux_paths {
-            let p = Path::new(&base).join(&bsp_filename);
+    // 4. The TF2 folder the rest of the program found (manual setting, registry, every Linux
+    // Steam install incl. Flatpak / Snap / Steam Deck, and extra Steam library folders)
+    if let Some(demos_dir) = crate::util::helpers::find_default_tf2_dir() {
+        let tf_dir = if demos_dir.file_name().map_or(false, |n| n.eq_ignore_ascii_case("demos")) {
+            demos_dir.parent().map(Path::to_path_buf).unwrap_or(demos_dir)
+        } else {
+            demos_dir
+        };
+        for sub in ["maps", "download/maps"] {
+            let p = tf_dir.join(sub).join(&bsp_filename);
             if p.is_file() {
                 return Some(p);
             }

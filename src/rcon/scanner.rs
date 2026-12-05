@@ -117,9 +117,30 @@ pub fn local_steam_id() -> Option<u64> {
     (status == 0 && account != 0).then(|| STEAM_ID64_BASE + u64::from(account))
 }
 
+/// SteamID64 of the account logged in to Steam. Linux Steam keeps the Windows registry keys in
+/// `~/.steam/registry.vdf` (`...\Steam\ActiveProcess\ActiveUser`, 0 while logged out).
 #[cfg(not(windows))]
 pub fn local_steam_id() -> Option<u64> {
-    None
+    let home = PathBuf::from(std::env::var_os("HOME")?);
+    [
+        home.join(".steam/registry.vdf"),
+        home.join(".var/app/com.valvesoftware.Steam/.steam/registry.vdf"),
+        home.join("snap/steam/common/.steam/registry.vdf"),
+    ]
+    .iter()
+    .filter_map(|path| std::fs::read_to_string(path).ok())
+    .find_map(|vdf| active_user_from_registry_vdf(&vdf))
+    .map(|account| STEAM_ID64_BASE + u64::from(account))
+}
+
+/// The non-zero `"ActiveUser"` account id in a Steam `registry.vdf`.
+#[cfg_attr(windows, allow(dead_code))]
+fn active_user_from_registry_vdf(vdf: &str) -> Option<u32> {
+    vdf.lines().find_map(|line| {
+        let rest = line.trim().strip_prefix("\"ActiveUser\"")?;
+        let account: u32 = rest.trim().trim_matches('"').parse().ok()?;
+        (account != 0).then_some(account)
+    })
 }
 
 /// Parses the player rows of a `status` output into `(steam_id64, name)` pairs.
@@ -1674,6 +1695,13 @@ impl RealTimeScanner {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn active_user_from_linux_registry_vdf() {
+        let vdf = "\"Registry\"\n{\n\t\"HKCU\"\n\t{\n\t\t\"ActiveProcess\"\n\t\t{\n\t\t\t\"pid\"\t\t\"1234\"\n\t\t\t\"ActiveUser\"\t\t\"12345678\"\n\t\t}\n\t}\n}\n";
+        assert_eq!(active_user_from_registry_vdf(vdf), Some(12345678));
+        assert_eq!(active_user_from_registry_vdf("\"ActiveUser\"\t\t\"0\""), None);
+    }
 
     #[test]
     fn test_strip_console_timestamp() {

@@ -48,7 +48,13 @@ const RELEASES_REPO: &str = "wombo14/tf2-demo-analyser";
 /// Release tags are `build-` and the build number.
 const RELEASE_TAG_PREFIX: &str = "build-";
 /// The release files the updater uses: the program itself, and the checksums of every file.
+#[cfg(windows)]
 const UPDATE_EXE_ASSET: &str = "Demo-Analysis.exe";
+#[cfg(target_os = "linux")]
+const UPDATE_EXE_ASSET: &str = "Demo-Analysis-linux";
+/// No build is released for other systems, so the update check never finds one.
+#[cfg(not(any(windows, target_os = "linux")))]
+const UPDATE_EXE_ASSET: &str = "Demo-Analysis-unsupported";
 const UPDATE_SUMS_ASSET: &str = "SHA256SUMS.txt";
 /// No real program is anywhere near this big; a bigger download is refused.
 const MAX_UPDATE_BYTES: u64 = 256 * 1024 * 1024;
@@ -146,11 +152,20 @@ fn install_update(offer: &UpdateOffer) -> Result<std::path::PathBuf, String> {
         return Err("The download didn't match its checksum, so it wasn't installed.".into());
     }
 
-    let fresh = folder.join(format!("{name}.update.exe"));
-    let previous = folder.join(format!("{name} (previous).exe"));
+    let suffix = std::env::consts::EXE_SUFFIX;
+    let fresh = folder.join(format!("{name}.update{suffix}"));
+    let previous = folder.join(format!("{name} (previous){suffix}"));
     std::fs::write(&fresh, &bytes).map_err(|error| format!("Couldn't save the update next to the program: {error}"))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if let Err(error) = std::fs::set_permissions(&fresh, std::fs::Permissions::from_mode(0o755)) {
+            let _ = std::fs::remove_file(&fresh);
+            return Err(format!("Couldn't make the update executable: {error}"));
+        }
+    }
     let _ = std::fs::remove_file(&previous);
-    // Windows lets a running program be renamed, though not overwritten.
+    // Windows and Linux both let a running program be renamed, though Windows won't overwrite it.
     std::fs::rename(&program, &previous).map_err(|error| {
         let _ = std::fs::remove_file(&fresh);
         format!("Couldn't move the current version aside: {error}")
@@ -450,9 +465,49 @@ fn copy_file_to_clipboard(path: &std::path::Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Puts the file on the clipboard as a `text/uri-list`, which file managers and chat apps
+/// paste as the file itself: through `wl-copy` on Wayland, else `xclip` or `xsel` on X11.
 #[cfg(not(windows))]
-fn copy_file_to_clipboard(_path: &std::path::Path) -> Result<(), String> {
-    Err("Copying file to clipboard is only supported on Windows".to_string())
+fn copy_file_to_clipboard(path: &std::path::Path) -> Result<(), String> {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+
+    let full_path = std::fs::canonicalize(path).map_err(|e| format!("Couldn't find {}: {e}", path.display()))?;
+    let mut uri = String::from("file://");
+    for byte in full_path.to_string_lossy().bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'/' | b'-' | b'_' | b'.' | b'~' => uri.push(byte as char),
+            _ => uri.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    uri.push_str("\r\n");
+
+    let wayland = std::env::var_os("WAYLAND_DISPLAY").is_some();
+    let tools: &[(&str, &[&str])] = &[
+        ("wl-copy", &["--type", "text/uri-list"]),
+        ("xclip", &["-selection", "clipboard", "-t", "text/uri-list"]),
+        ("xsel", &["--clipboard", "--input"]),
+    ];
+    for (program, args) in tools.iter().filter(|(program, _)| wayland || *program != "wl-copy") {
+        let Ok(mut child) = Command::new(program)
+            .args(*args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+        else {
+            continue;
+        };
+        if let Some(mut stdin) = child.stdin.take() {
+            let _ = stdin.write_all(uri.as_bytes());
+        }
+        // wl-copy / xclip stay running in the background to serve the clipboard.
+        std::thread::spawn(move || {
+            let _ = child.wait();
+        });
+        return Ok(());
+    }
+    Err("Copying a file needs wl-copy (Wayland) or xclip / xsel (X11) installed".to_string())
 }
 
 
