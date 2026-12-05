@@ -1,8 +1,28 @@
 //! Reads TF2's own files from disk. The game itself never has to run.
 
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 
-use tf_asset_loader::Loader;
+use tf_asset_loader::{Loader, LoaderError};
+
+/// Opens TF2's game files from the TF2 folder the rest of the program uses (the folder set in
+/// the settings, `TF2_DIR`, or the one found in the Steam libraries). Only when that fails does
+/// tf-asset-loader search by itself (its `TF_DIR` variable, then Steam).
+pub fn open_game_files() -> Result<Loader, LoaderError> {
+    let game_dir = crate::util::helpers::find_default_tf2_dir().and_then(|demos_dir| game_dir_of(&demos_dir));
+    if let Some(game_dir) = game_dir {
+        if let Ok(loader) = Loader::with_tf2_dir(&game_dir) {
+            return Ok(loader);
+        }
+    }
+    Loader::new()
+}
+
+/// The "Team Fortress 2" folder (holding `tf` and `hl2`) for a folder from `find_default_tf2_dir`,
+/// which is `tf/demos`, or `tf` when there's no demos folder.
+fn game_dir_of(demos_dir: &Path) -> Option<PathBuf> {
+    crate::util::diagnostics::tf_dir_of(demos_dir).parent().map(Path::to_path_buf)
+}
 
 /// Textures larger than this are shrunk, which keeps memory use reasonable.
 const MAX_TEXTURE_SIZE: u32 = 2048;
@@ -291,6 +311,13 @@ impl<'a> Tokens<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn game_folder_from_tf2_folder() {
+        let game = Path::new("/games/Team Fortress 2");
+        assert_eq!(game_dir_of(&game.join("tf").join("demos")), Some(game.to_path_buf()));
+        assert_eq!(game_dir_of(&game.join("tf")), Some(game.to_path_buf()));
+    }
 
     #[test]
     fn reads_quoted_and_bare_values() {

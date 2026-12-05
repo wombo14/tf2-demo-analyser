@@ -1662,7 +1662,7 @@ mod real_files {
 
     /// These need TF2 installed, so they quietly pass without it.
     fn load(path: &str) -> Option<Vec<u8>> {
-        tf_asset_loader::Loader::new().ok()?.load(path).ok()?
+        crate::player::assets::open_game_files().ok()?.load(path).ok()?
     }
 
     #[test]

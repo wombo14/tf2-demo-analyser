@@ -33,6 +33,8 @@ mimalloc = { version = "0.1", default-features = false }
 num_cpus = "1.16"
 opener = "0.8.2"
 rfd = { version = "0.15.3", optional = true }
+# Only to catch rfd's errors when no file dialog can open on Linux.
+log = { version = "0.4", optional = true }
 serde = { version = "1.0.219", features = ["derive"] }
 serde_json = "1.0.140"
 steamid-ng = "3.0.0"
@@ -71,7 +73,7 @@ cpal = { version = "0.15.3", optional = true }
 symphonia = { version = "0.5.4", default-features = false, features = ["mp3"], optional = true }
 
 [features]
-gui = [ "eframe", "egui", "dep:rfd", "dep:sha2", "player" ]
+gui = [ "eframe", "egui", "dep:log", "dep:rfd", "dep:sha2", "player" ]
 player = [ "eframe", "egui", "dep:bytemuck", "dep:cpal", "dep:glam", "dep:image", "dep:symphonia", "dep:tf-asset-loader", "dep:unsafe-libopus", "dep:vbsp", "dep:vmdl", "dep:vtf" ]
 experimental = [ "dep:unsafe-libopus" ]
 parallel = [ "dep:rayon", "dem_compress/parallel" ]

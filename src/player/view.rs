@@ -1197,8 +1197,9 @@ fn load(path: &PathBuf, progress: &Mutex<Progress>) -> Result<Loaded, String> {
     drop(bytes);
 
     report("Finding TF2", 0.5);
-    let loader = tf_asset_loader::Loader::new().map_err(|_| {
-        "Team Fortress 2 wasn't found. It needs to be installed through Steam, but it doesn't have to be running."
+    let loader = super::assets::open_game_files().map_err(|_| {
+        "Team Fortress 2 wasn't found. It needs to be installed through Steam, but it doesn't have to be running. \
+         If it is installed, set the TF2 folder in the settings."
             .to_string()
     })?;
 

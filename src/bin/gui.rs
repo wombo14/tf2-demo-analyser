@@ -218,6 +218,10 @@ use steamid_ng::SteamID;
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 fn main() {
+    // First of all: it changes the environment, which is only safe while no other thread runs.
+    #[cfg(target_os = "linux")]
+    let wsl_x11 = analysis_template::util::helpers::prefer_x11_under_wsl();
+
     #[cfg(algo_cost_learning)]
     let (log_file, log_file_clone) = {
         let mut log_path = std::env::current_exe().unwrap_or_default();
@@ -246,6 +250,12 @@ fn main() {
     } else {
         None
     };
+    #[cfg(target_os = "linux")]
+    if wsl_x11 {
+        debug_log!("Running under WSL: the window uses X11, because WSLg's Wayland compositor crashes on it");
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    dialog_notice::install();
 
     std::panic::set_hook({
         let log_file = log_file.clone();
@@ -508,6 +518,84 @@ fn copy_file_to_clipboard(path: &std::path::Path) -> Result<(), String> {
         return Ok(());
     }
     Err("Copying a file needs wl-copy (Wayland) or xclip / xsel (X11) installed".to_string())
+}
+
+/// rfd shows Linux file dialogs through the desktop portal (xdg-desktop-portal), or zenity when
+/// that fails. When neither works it only logs an error and returns nothing, like a cancelled
+/// dialog, so "Open..." seemed to do nothing. This catches that error and explains it.
+#[cfg(all(unix, not(target_os = "macos")))]
+mod dialog_notice {
+    use eframe::egui;
+    use std::sync::Mutex;
+
+    /// rfd's last "no dialog could open" error, shown until the notice is closed.
+    static FAILURE: Mutex<Option<String>> = Mutex::new(None);
+
+    struct RfdErrors;
+
+    impl log::Log for RfdErrors {
+        fn enabled(&self, metadata: &log::Metadata) -> bool {
+            metadata.level() == log::Level::Error && metadata.target().starts_with("rfd")
+        }
+
+        fn log(&self, record: &log::Record) {
+            if !self.enabled(record.metadata()) {
+                return;
+            }
+            // rfd logs the portal failing first and then tries zenity, so only an error about
+            // zenity means no dialog opened. A cancelled dialog logs nothing.
+            let message = record.args().to_string();
+            if message.contains("zenity") {
+                if let Ok(mut failure) = FAILURE.lock() {
+                    *failure = Some(message);
+                }
+            }
+        }
+
+        fn flush(&self) {}
+    }
+
+    /// Starts catching rfd's errors. Nothing else in the program logs through `log`.
+    pub fn install() {
+        if log::set_logger(&RfdErrors).is_ok() {
+            log::set_max_level(log::LevelFilter::Error);
+        }
+    }
+
+    /// Says why the last file dialog didn't open, until OK is clicked.
+    pub fn show(ctx: &egui::Context) {
+        let Some(error) = FAILURE.lock().ok().and_then(|failure| failure.clone()) else {
+            return;
+        };
+        let mut close = false;
+        egui::Window::new("No file dialog available")
+            .collapsible(false)
+            .resizable(false)
+            .max_width(440.0)
+            .pivot(egui::Align2::CENTER_CENTER)
+            .default_pos(ctx.screen_rect().center())
+            .show(ctx, |ui| {
+                ui.label(
+                    "The file dialog couldn't open. On Linux it comes from the desktop portal \
+                     (xdg-desktop-portal, part of GNOME, KDE and most desktops) or, without one, zenity.",
+                );
+                ui.add_space(4.0);
+                ui.label(
+                    "Install zenity, or xdg-desktop-portal with a backend for your desktop (such as \
+                     xdg-desktop-portal-gtk). Until then, drag demos onto this window or open them \
+                     from Recent demos.",
+                );
+                ui.add_space(4.0);
+                ui.label(egui::RichText::new(error).small().weak());
+                ui.add_space(6.0);
+                close = ui.button("OK").clicked();
+            });
+        if close {
+            if let Ok(mut failure) = FAILURE.lock() {
+                *failure = None;
+            }
+        }
+    }
 }
 
 
@@ -5638,9 +5726,11 @@ impl eframe::App for Gui {
             // TF2BD's dialogs draw over the player.
             self.tf2bd.poll(ctx);
             self.tf2bd.show(ctx);
-            return;
+        } else {
+            self.update_ui(ctx);
         }
-        self.update_ui(ctx);
+        #[cfg(all(unix, not(target_os = "macos")))]
+        dialog_notice::show(ctx);
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {

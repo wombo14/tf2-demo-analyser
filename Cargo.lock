@@ -192,6 +192,7 @@ dependencies = [
  "image",
  "itertools 0.14.0",
  "lazy_static",
+ "log",
  "lzma-rs",
  "lzma-rust2",
  "mimalloc",

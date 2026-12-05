@@ -913,6 +913,9 @@ fn read_markers(path: &std::path::Path) -> Result<Vec<Marker>, String> {
 }
 
 fn main() -> Result<(), String> {
+    // First of all: it changes the environment, which is only safe while no other thread runs.
+    #[cfg(target_os = "linux")]
+    analysis_template::util::helpers::prefer_x11_under_wsl();
     let options = parse_options()?;
     let mut markers = match &options.markers {
         Some(path) => read_markers(path)?,

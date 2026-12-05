@@ -15,6 +15,9 @@ WHAT YOU NEED
 - OpenGL 3.3 graphics drivers (any PC that runs TF2 is fine)
 - ALSA for sound in the 3D player (libasound2 / alsa-lib; installed on almost
   every desktop, PipeWire and PulseAudio provide it)
+- A file dialog: the desktop portal (xdg-desktop-portal, included with
+  GNOME, KDE and most desktops) or zenity. Without either, Open... can't
+  show one; drag demos onto the window instead.
 - Optional: ffmpeg, to save clips from the 3D player
 - Optional: wl-copy (wl-clipboard) on Wayland, or xclip / xsel on X11, to
   copy a demo file to the clipboard
@@ -36,3 +39,18 @@ The command line version is "./demo-analysis-cli"; run it with --help.
 
 GUIDE.md is the full user guide. Settings, clips and the update are kept next
 to the program, so keep the folder somewhere you can write to.
+
+
+WINDOWS SUBSYSTEM FOR LINUX (WSL)
+---------------------------------
+It also runs in WSL 2 on Windows 11. The window uses X11 there, because
+WSLg's Wayland compositor crashes on it. A fresh Ubuntu needs:
+  sudo apt install libasound2t64 libasound2-plugins libxkbcommon-x11-0 zenity
+(libasound2 instead of libasound2t64 on Ubuntu 22.04). For sound, create
+~/.asoundrc with these two lines:
+  pcm.!default pulse
+  ctl.!default pulse
+Point TF2_DIR at the TF2 folder on the Windows drive, for example:
+  TF2_DIR="/mnt/c/Program Files (x86)/Steam/steamapps/common/Team Fortress 2" ./demo-analysis
+If WSL can't use the graphics card, drawing falls back to the CPU and the
+3D player is slow.

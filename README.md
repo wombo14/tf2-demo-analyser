@@ -58,6 +58,6 @@ To build the CLI:
 #### Linux
 Releases include `Demo-Analysis-linux-x86_64.tar.gz` (GUI + CLI). To build it yourself, install a C compiler, `pkg-config` and the ALSA headers first (Debian/Ubuntu: `sudo apt install build-essential pkg-config libasound2-dev`, Fedora: `sudo dnf install gcc pkgconf alsa-lib-devel`, Arch: `sudo pacman -S base-devel alsa-lib`), then run the same `cargo build` commands; the binaries are `target/release/gui` and `target/release/cli`.
 
-The TF2 folder is found automatically for native, Flatpak and Snap Steam, including extra Steam library folders; set `TF2_DIR` otherwise. Live scanning works the same way as on Windows (`-usercon` in TF2's launch options). Copying a demo file to the clipboard needs `wl-copy` (Wayland) or `xclip`/`xsel` (X11), and saving clips needs `ffmpeg`.
+The TF2 folder is found automatically for native, Flatpak and Snap Steam, including extra Steam library folders; set `TF2_DIR` otherwise. Live scanning works the same way as on Windows (`-usercon` in TF2's launch options). File dialogs need `xdg-desktop-portal` (standard on GNOME and KDE) or `zenity`. Copying a demo file to the clipboard needs `wl-copy` (Wayland) or `xclip`/`xsel` (X11), and saving clips needs `ffmpeg`. Under WSL the window uses X11 by itself, because WSLg's Wayland compositor crashes on it.
 
 PS: This program was vibecoded for the most part. If something doesn't work, blame Gemini 3.8 Flash :)
