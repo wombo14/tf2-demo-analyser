@@ -36,7 +36,7 @@ use analysis_template::util::bulk_compress::{
 
 /// The original project this version is built on, and the commit last merged from it.
 const UPSTREAM_REPO: &str = "Fidoo001/tf2-demo-analyser";
-const UPSTREAM_MERGED: &str = "e0d440e3670e3148b220674b8895a8a7a053db90";
+const UPSTREAM_MERGED: &str = "a7fa607d198e65c77e51d1bc03f813ae293876ee";
 
 /// Whether to show Fidoo001's own "Update available" for his releases. Off in this
 /// version: its releases come from `RELEASES_REPO`, and his builds don't have the 3D player.
@@ -5550,6 +5550,12 @@ impl Gui {
         // Render sub-windows
         self.header_window.ui(ctx);
         self.integrity.window(ctx);
+        if let Some(steam_id) = self.header_window.playerlist_request.take() {
+            if let Some(path) = &self.file {
+                self.header_window.is_open = false;
+                self.playerlist_window.open_for_player(path, steam_id);
+            }
+        }
         #[cfg(feature = "tf2bd")]
         let (tags, can_mark) = (self.tf2bd.tags(), self.tf2bd.enabled());
         #[cfg(not(feature = "tf2bd"))]
