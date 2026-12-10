@@ -4,8 +4,8 @@ DEMO ANALYSIS WITH 3D PLAYER - CHANGES
 This is a modified version of Demo Analysis by Fidoo001 and
 contributors (https://github.com/Fidoo001/tf2-demo-analyser), which is
 licensed under the GNU GPL version 3. This file lists everything this
-version changes compared with the original at commit e0d440e
-(3 December 2026).
+version changes compared with the original at commit a7fa607
+(10 December 2026).
 
 In short: it adds a built-in 3D demo player, so you can watch any
 detection without opening TF2. No detection check was added, removed or
@@ -109,6 +109,14 @@ Main window
 
 HISTORY (newest first)
 ----------------------
+
+11 December 2026
+  - Updated to Fidoo001's latest code (commit a7fa607): the demo
+    header window shows the recorder's SteamID, with Copy buttons and
+    a link to them in the player list, and estimates the demo's
+    cl_updaterate; the 180 degree view angle check allows for TF2's
+    angle rounding and ignores spawns, teleports and lag spikes;
+    ml_aimbot reports up to 20 detections per player instead of 3.
 
 6 December 2026
   - The 3D player uses the TF2 folder set in the settings (or
